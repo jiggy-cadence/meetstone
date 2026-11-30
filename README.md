@@ -19,7 +19,7 @@ python3 -m http.server 8080 --directory site     # then open http://127.0.0.1:80
 nice -n 19 cargo test                            # the Ootle template's engine tests (slow first build)
 ```
 
-**Where Ootle is used.** `src/lib.rs` is a Rust `#[template]` built on `tari_template_lib`, with components for create, mint_tickets, claim, cast, close and reveal_and_tally, and count getters. `tests/engine_flow.rs` runs it in-process through `tari_template_test_tooling`: `cargo test` on 2026-11-30 (Rust 1.97.1): **8 passed, 0 failed** (mint/claim/cast/tally, double attendance, nullifier reuse across tickets, wrong secret, claim and cast after close, duplicate commitments, sim/template domain tags). First build took about 4.5 minutes; the tests took 59 seconds.
+**Where Ootle is used.** `src/lib.rs` is a Rust `#[template]` built on `tari_template_lib`, with components for create, mint_tickets, claim, cast, close and reveal_and_tally, and count getters. `tests/engine_flow.rs` runs it in-process through `tari_template_test_tooling`: `cargo test` on 2026-11-30 (Rust 1.97.1): **8 passed, 0 failed** on main (mint/claim/cast/tally, double attendance, nullifier reuse across tickets, wrong secret, claim and cast after close, duplicate commitments, sim/template domain tags). On branch cadence/commit-reveal: 12 passed (the 8 adapted to key-and-signature claims, plus no-secret-in-args, wrong reveal, replay, cast-without-key); see docs/COMMIT-REVEAL.md. First build took about 4.5 minutes; the tests took 59 seconds.
 
 | Real today | Roadmap (not built) |
 | --- | --- |

@@ -33,10 +33,12 @@
   secret. For this MVP the organizer is a trusted host and the component is
   assumed to be created and driven by them; a production version needs an
   organizer badge and caller checks on mint/close/cast.
-- **Ticket secret is revealed on claim.** The template's `claim` takes the
-  secret as a plaintext call argument and emits the ticket index, and `cast`
-  emits the index too — an observer can join commitment index → secret →
-  nullifier from public chain data alone. The sim's "secret stays off-chain"
+- **Claim/cast linkability (partly fixed on branch cadence/commit-reveal).** The branch
+  replaces the plaintext secret with a ticket public key plus signature; see
+  docs/COMMIT-REVEAL.md. Claim and cast are still linkable via the revealed key and index.
+  On main, `claim` still takes the secret as a plaintext call argument and emits the
+  ticket index, and `cast` emits the index too — an observer can join commitment index →
+  secret → nullifier from public chain data alone. The sim's "secret stays off-chain"
   holds only for the demo's display. A future version needs commit–reveal or
   a holder signature; severity depends on Ootle's transaction-visibility model,
   which we have not verified.
