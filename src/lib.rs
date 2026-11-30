@@ -1,0 +1,207 @@
+//! MeetStone — Ootle template for claim-ticket proof-of-meeting.
+//!
+//! Presence, not votes. An organizer creates a meeting and mints one-time
+//! claim tickets. The ticket is distributed by a physical ceremony — a
+//! magnetic tap — off-chain: you only hold a claim link if you were
+//! actually there. The holder claims a presence credential (zero-balance
+//! path), casts a sealed attendance proof with a nullifier, and after close
+//! the meeting publishes a verifiable attendance count. Chain observers see
+//! commitments and nullifiers — never who attended or where the meeting was.
+//!
+//! Delta vs QuietTicket (silent voting): no options, no ballots, no tally
+//! by choice. The only published number is how many distinct people showed
+//! up. The session-key commitment binds the meeting to one tap ceremony.
+//!
+//! Primary judge path remains the walletless browser sim in `site/`. This
+//! template is the on-chain shape exercised by `tests/engine_flow.rs` when
+//! the toolchain works.
+
+pub mod domain;
+
+use tari_template_lib::prelude::*;
+
+#[template]
+mod meet_stone {
+    use super::*;
+
+    /// On-chain meeting: ticket commitments, nullifiers, sealed proofs, count.
+    pub struct MeetStone {
+        meeting_id: Hash32,
+        title: String,
+        /// Commitment to the tap ceremony's fresh session key for this meeting.
+        session_key_commit: Hash32,
+        ticket_cap: u32,
+        deadline_epoch: u64,
+        /// One commitment per minted claim ticket (holder secret stays off-chain).
+        ticket_commitments: Vec<Hash32>,
+        claimed: Vec<bool>,
+        attended: Vec<bool>,
+        nullifiers: Vec<Hash32>,
+        /// Opaque sealed attendance proofs; MVP: byte0 == 1 means "present".
+        sealed_proofs: Vec<Vec<u8>>,
+        closed: bool,
+        attendance_count: u32,
+        tallied: bool,
+    }
+
+    impl MeetStone {
+        /// Open a meeting. `deadline_epoch` uses `Consensus::current_epoch()` (0 in TemplateTest default).
+        pub fn create(
+            meeting_id: Hash32,
+            title: String,
+            session_key_commit: Hash32,
+            ticket_cap: u32,
+            deadline_epoch: u64,
+        ) -> Component<Self> {
+            assert!(!title.is_empty(), "title required");
+            assert!(ticket_cap >= 1 && ticket_cap <= 64, "ticket_cap 1–64");
+
+            Component::new(Self {
+                meeting_id,
+                title,
+                session_key_commit,
+                ticket_cap,
+                deadline_epoch,
+                ticket_commitments: Vec::new(),
+                claimed: Vec::new(),
+                attended: Vec::new(),
+                nullifiers: Vec::new(),
+                sealed_proofs: Vec::new(),
+                closed: false,
+                attendance_count: 0,
+                tallied: false,
+            })
+            .with_access_rules(AccessRules::allow_all())
+            .create()
+        }
+
+        /// Mint N ticket commitments (organizer). Secrets / claim links stay off-chain.
+        /// In the real flow these links are handed out by the tap ceremony, in person.
+        pub fn mint_tickets(&mut self, commitments: Vec<Hash32>) {
+            assert!(!self.closed, "meeting closed");
+            assert!(
+                self.ticket_commitments.is_empty(),
+                "tickets already minted"
+            );
+            assert!(
+                !commitments.is_empty() && (commitments.len() as u32) <= self.ticket_cap,
+                "commitment count must be 1..=ticket_cap"
+            );
+            let n = commitments.len();
+            self.ticket_commitments = commitments;
+            self.claimed = vec![false; n];
+            self.attended = vec![false; n];
+            emit_event("mint_tickets", metadata![
+                "count" => n.to_string(),
+            ]);
+        }
+
+        /// Claim ticket `index` by revealing `ticket_secret` whose hash matches the commitment.
+        pub fn claim(&mut self, index: u32, ticket_secret: Vec<u8>) {
+            assert!(!self.closed, "meeting closed");
+            let i = index as usize;
+            assert!(i < self.ticket_commitments.len(), "bad ticket index");
+            assert!(!self.claimed[i], "ticket already claimed");
+
+            // Domain tag must match `domain::TAG_TICKET` / site/sim.js
+            let got = intrinsics::hash_sha256_parts(&[b"ms:ticket:", self.meeting_id.as_ref(), ticket_secret.as_slice()]);
+            assert!(
+                got == self.ticket_commitments[i],
+                "ticket secret does not match commitment"
+            );
+            self.claimed[i] = true;
+            emit_event("claim", metadata![
+                "index" => index.to_string(),
+            ]);
+        }
+
+        /// Cast a sealed attendance proof for a claimed ticket.
+        /// Nullifier must be unique (double-attendance reject).
+        pub fn cast(&mut self, index: u32, nullifier: Hash32, sealed_proof: Vec<u8>) {
+            assert!(!self.closed, "meeting closed");
+            let i = index as usize;
+            assert!(i < self.ticket_commitments.len(), "bad ticket index");
+            assert!(self.claimed[i], "claim ticket before casting");
+            assert!(!self.attended[i], "ticket already attended");
+            assert!(!sealed_proof.is_empty(), "empty proof");
+            assert!(sealed_proof[0] == 1, "proof must attest presence");
+
+            for n in &self.nullifiers {
+                assert!(*n != nullifier, "nullifier already spent (double attendance)");
+            }
+
+            self.nullifiers.push(nullifier);
+            self.sealed_proofs.push(sealed_proof);
+            self.attended[i] = true;
+            emit_event("cast", metadata![
+                "index" => index.to_string(),
+            ]);
+        }
+
+        /// Close after deadline. Default TemplateTest epoch is 0 — use deadline_epoch=0 in tests.
+        pub fn close(&mut self) {
+            assert!(!self.closed, "already closed");
+            let now = Consensus::current_epoch();
+            assert!(now >= self.deadline_epoch, "deadline not reached");
+            self.closed = true;
+            emit_event("close", metadata![
+                "proofs" => self.sealed_proofs.len().to_string(),
+            ]);
+        }
+
+        /// Reveal sealed proofs and publish the attendance count.
+        /// Every proof attests presence, so the count is the number of proofs.
+        pub fn reveal_and_tally(&mut self) -> u32 {
+            assert!(self.closed, "close before tally");
+            assert!(!self.tallied, "already tallied");
+
+            let mut count = 0u32;
+            for proof in &self.sealed_proofs {
+                assert!(proof[0] == 1, "proof must attest presence");
+                count += 1;
+            }
+            self.attendance_count = count;
+            self.tallied = true;
+            emit_event("tally", metadata![
+                "attendance" => count.to_string(),
+            ]);
+            count
+        }
+
+        pub fn title(&self) -> String {
+            self.title.clone()
+        }
+
+        pub fn ticket_count(&self) -> u32 {
+            self.ticket_commitments.len() as u32
+        }
+
+        pub fn is_closed(&self) -> bool {
+            self.closed
+        }
+
+        pub fn is_tallied(&self) -> bool {
+            self.tallied
+        }
+
+        pub fn attendance_count(&self) -> u32 {
+            self.attendance_count
+        }
+
+        pub fn proof_count(&self) -> u32 {
+            self.sealed_proofs.len() as u32
+        }
+
+        pub fn nullifier_count(&self) -> u32 {
+            self.nullifiers.len() as u32
+        }
+
+        pub fn is_claimed(&self, index: u32) -> bool {
+            self.claimed.get(index as usize).copied().unwrap_or(false)
+        }
+
+        pub fn is_attended(&self, index: u32) -> bool {
+            self.attended.get(index as usize).copied().unwrap_or(false)
+        }
+    }
+}

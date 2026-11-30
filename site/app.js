@@ -1,0 +1,176 @@
+(function () {
+  const S = MeetStoneSim;
+  const state = S.newEngine();
+
+  const $ = (id) => document.getElementById(id);
+  const phasePill = $("phasePill");
+  const hint = $("hint");
+  const logBox = $("logBox");
+  const chainBox = $("chainBox");
+  const ticketList = $("ticketList");
+  const ticketSelect = $("ticketSelect");
+  const voterMsg = $("voterMsg");
+  const tallyCard = $("tallyCard");
+  const tallyBox = $("tallyBox");
+
+  function setMsg(text, ok) {
+    voterMsg.textContent = text || "";
+    voterMsg.style.color = ok === false ? "var(--bad)" : ok ? "var(--ok)" : "var(--dim)";
+  }
+
+  function render() {
+    const snap = S.snapshot(state);
+    phasePill.textContent = snap.phase;
+    phasePill.className = "pill " + (snap.phase === "open" ? "open" : snap.phase);
+
+    const hints = {
+      idle: "1) Create a meeting → 2) Mint tickets → 3) Claim → 4) Cast attendance → 5) Try double attendance → 6) Close & tally.",
+      open: snap.tickets.length
+        ? "Claim a minted ticket, cast sealed attendance, then try double attendance. Close when ready."
+        : "Mint claim tickets next — secrets stay off-chain; only commitments are “on chain”.",
+      closed: "Reveal & tally to open sealed proofs and publish the attendance count.",
+      tallied: "Done. Reset to run another meeting. Compare with the chain panel.",
+    };
+    hint.textContent = hints[snap.phase] || hints.idle;
+
+    $("btnMint").disabled = !(snap.phase === "open" && snap.tickets.length === 0 && snap.meeting);
+    $("btnClaim").disabled = !(snap.phase === "open" && snap.tickets.length);
+    $("btnCast").disabled = !(snap.phase === "open" && snap.tickets.length);
+    $("btnDouble").disabled = !(snap.phase === "open" && snap.tickets.some((t) => t.status === "attended"));
+    $("btnClose").disabled = !(snap.phase === "open" && snap.proofs > 0);
+    $("btnTally").disabled = !(snap.phase === "closed");
+    ticketSelect.disabled = !snap.tickets.length;
+
+    // ticket select
+    const prev = ticketSelect.value;
+    ticketSelect.innerHTML = "";
+    snap.tickets.forEach((t) => {
+      const opt = document.createElement("option");
+      opt.value = t.id;
+      opt.textContent = `${t.id} · ${t.status} · ${S.short(t.commitment, 8)}`;
+      ticketSelect.appendChild(opt);
+    });
+    if ([...ticketSelect.options].some((o) => o.value === prev)) ticketSelect.value = prev;
+
+    // ticket cards
+    if (!snap.tickets.length) {
+      ticketList.innerHTML = '<span class="dim">No tickets yet.</span>';
+    } else {
+      ticketList.innerHTML = snap.tickets
+        .map(
+          (t) => `<div class="ticket">
+          <div><b>${t.id}</b> · <span class="status-${t.status}">${t.status}</span>
+            · commitment <code>${S.short(t.commitment, 12)}</code></div>
+          <div class="links">${t.claimLink}</div>
+        </div>`
+        )
+        .join("");
+    }
+
+    // log
+    logBox.innerHTML = snap.log
+      .slice()
+      .reverse()
+      .map((e) => `<div class="${e.kind}">• ${e.msg}</div>`)
+      .join("") || '<div class="info">—</div>';
+
+    // chain
+    chainBox.innerHTML = snap.chainView
+      .slice()
+      .reverse()
+      .map((e) => {
+        const vis = JSON.stringify(e.visible, null, 2);
+        const hid = (e.hidden || []).map((h) => `❌ ${h}`).join(" · ") || "—";
+        return `<div style="margin-bottom:10px">
+          <div><b>${e.event}</b></div>
+          <pre class="visible-tag">${vis}</pre>
+          <div class="hidden-tag mono">${hid}</div>
+        </div>`;
+      })
+      .join("") || '<p class="dim">No public events yet.</p>';
+
+    // attendance
+    if (snap.attendance) {
+      tallyCard.hidden = false;
+      const a = snap.attendance;
+      const total = Math.max(1, snap.tickets.length);
+      const pct = Math.round((a.count / total) * 100);
+      tallyBox.innerHTML =
+        `<div class="tally-bar"><div style="width:140px">Showed up</div>
+          <div class="bar" style="width:${Math.max(4, pct * 2)}px"></div>
+          <b>${a.count}</b> <span class="dim">(${pct}% of ${snap.tickets.length} tickets)</span></div>` +
+        `<p class="dim">Sealed proofs revealed: ${a.total}. Holders remain unlinkable without ticket secrets — and no location was ever recorded.</p>`;
+    } else {
+      tallyCard.hidden = true;
+      tallyBox.innerHTML = "";
+    }
+  }
+
+  async function wrap(fn) {
+    try {
+      await fn();
+      setMsg("");
+    } catch (e) {
+      setMsg(e.message || String(e), false);
+    }
+    render();
+  }
+
+  $("btnCreate").onclick = () =>
+    wrap(async () => {
+      await S.createMeeting(state, {
+        title: $("title").value,
+        ticketCount: $("ticketCount").value,
+        deadlineLabel: $("deadline").value,
+      });
+      setMsg("Meeting created. Mint tickets next.", true);
+    });
+
+  $("btnMint").onclick = () =>
+    wrap(async () => {
+      await S.mintTickets(state);
+      setMsg(`Minted ${state.tickets.length} claim links. Pick a ticket and claim.`, true);
+    });
+
+  $("btnClaim").onclick = () =>
+    wrap(async () => {
+      const id = ticketSelect.value;
+      await S.claimTicket(state, id);
+      setMsg(`Claimed ${id}. You can cast sealed attendance.`, true);
+    });
+
+  $("btnCast").onclick = () =>
+    wrap(async () => {
+      const id = ticketSelect.value;
+      await S.castAttendance(state, id);
+      setMsg(`Sealed attendance recorded for ${id}. Try double attendance to see rejection.`, true);
+    });
+
+  $("btnDouble").onclick = () =>
+    wrap(async () => {
+      const attended = state.tickets.find((t) => t.status === "attended");
+      if (!attended) throw new Error("Cast at least one attendance first.");
+      ticketSelect.value = attended.id;
+      await S.attemptDoubleAttendance(state, attended.id);
+    });
+
+  $("btnClose").onclick = () =>
+    wrap(async () => {
+      S.closeMeeting(state);
+      setMsg("Meeting closed. Reveal & tally when ready.", true);
+    });
+
+  $("btnTally").onclick = () =>
+    wrap(async () => {
+      S.revealAndTally(state);
+      setMsg("Attendance published.", true);
+    });
+
+  $("btnReset").onclick = () =>
+    wrap(async () => {
+      S.reset(state);
+      setMsg("Reset.", true);
+    });
+
+  render();
+})();
