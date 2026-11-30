@@ -86,6 +86,7 @@ See [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md).
 - Walletless browser simulation (create → mint → claim → cast → reject double → close/tally)
 - README delta lines, MIT, threat-model sketch, Pages workflow
 - Rust Ootle `#[template]` (`src/lib.rs`) + domain tags + engine tests (`tests/engine_flow.rs`)
+- Release template WASM measured **143,232 bytes (~140 KiB)** — smaller than QuietTicket's 149,834 bytes; small WASM is a feature, not an accident.
 - Sapient / Esmeralda live path (optional bonus — not deployed)
 - The real tap ceremony (magnetic hardware + phone magnetometer) is a **future step** — the stone hardware is not in hand for this round, and no ceremony run is claimed here.
 
