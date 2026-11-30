@@ -16,8 +16,8 @@ MeetStone keeps the count and leaves out the list.
 4. Casting twice with the same ticket is rejected.
 5. At close, the public result is a number. The template stores no name, no face and no location.
 
-**Try it in 30 seconds, with no wallet or signup:** https://jiggy-cadence.github.io/meetstone/
-**Source (MIT):** https://github.com/jiggy-cadence/meetstone
+Try it in 30 seconds, with no wallet or signup: https://jiggy-cadence.github.io/meetstone/
+Source (MIT): https://github.com/jiggy-cadence/meetstone
 
 The template is real Rust for Tari Ootle. All eight engine tests pass (run 2026-11-30). They cover the full flow, double attendance, nullifier reuse across tickets, wrong secrets, actions after close, duplicate commitments, and a check that the demo hashes the same way the template does.
 
@@ -29,10 +29,10 @@ QuietTicket, also in this round, uses the same claim-ticket pattern for silent v
 
 I'd rather you hear this from me than find it in the repo:
 
-- **The in-person handout isn't built.** The plan is a magnetic tap at the door. That hardware isn't part of this round, so today a claim link is a string that can be forwarded.
-- **It isn't anonymous yet.** In the template, `claim` takes the ticket secret as a plain argument and logs the ticket index, so a careful observer could link a claim to a cast. Commit-reveal or a holder signature fixes this, and it's first on the list.
-- **The organizer is trusted.** There are no access controls yet, so anyone could call mint or close. Organizer checks come next.
-- **It's not deployed.** It runs in the engine tests and the demo, not yet on Esmeralda.
+- The in-person handout isn't built. The plan is a magnetic tap at the door. That hardware isn't part of this round, so today a claim link is a string that can be forwarded.
+- It isn't anonymous yet. In the template, `claim` takes the ticket secret as a plain argument and logs the ticket index, so a careful observer could link a claim to a cast. Commit-reveal or a holder signature fixes this, and it's first on the list.
+- The organizer is trusted. There are no access controls yet, so anyone could call mint or close. Organizer checks come next.
+- It's not deployed. It runs in the engine tests and the demo, not yet on Esmeralda.
 
 The full list is in [`docs/THREAT-MODEL.md`](https://github.com/jiggy-cadence/meetstone/blob/main/docs/THREAT-MODEL.md).
 
