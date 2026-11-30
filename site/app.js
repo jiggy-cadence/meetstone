@@ -23,6 +23,23 @@
     phasePill.textContent = snap.phase;
     phasePill.className = "pill " + (snap.phase === "open" ? "open" : snap.phase);
 
+    // step strip: 1 idle, 2 open no tickets, 3 tickets unclaimed,
+    // 4 claimed, 5 attended, 6 closed, 7 tallied (all done)
+    let step = 1;
+    if (snap.phase === "tallied") step = 7;
+    else if (snap.phase === "closed") step = 6;
+    else if (snap.phase === "open") {
+      if (snap.tickets.some((t) => t.status === "attended")) step = 5;
+      else if (snap.tickets.some((t) => t.status === "claimed")) step = 4;
+      else if (snap.tickets.length) step = 3;
+      else step = 2;
+    }
+    document.querySelectorAll("#steps li").forEach((li) => {
+      const n = Number(li.dataset.step);
+      li.classList.toggle("done", n < step);
+      li.classList.toggle("active", n === step);
+    });
+
     const hints = {
       idle: "1) Create a meeting → 2) Mint tickets → 3) Claim → 4) Cast attendance → 5) Try double attendance → 6) Close & tally.",
       open: snap.tickets.length
@@ -61,7 +78,7 @@
           (t) => `<div class="ticket">
           <div><b>${t.id}</b> · <span class="status-${t.status}">${t.status}</span>
             · commitment <code>${S.short(t.commitment, 12)}</code></div>
-          <div class="links">${t.claimLink}</div>
+          <div class="links"><span>${S.short(t.claimLink, 28)}</span><button class="copy ghost" data-link="${escapeHtml(t.claimLink)}">Copy</button></div>
         </div>`
         )
         .join("");
@@ -182,6 +199,25 @@
       S.reset(state);
       setMsg("Reset.", true);
     });
+
+  // copy a claim link (delegated — ticket cards re-render every state change)
+  ticketList.addEventListener("click", async (e) => {
+    const btn = e.target.closest(".copy");
+    if (!btn) return;
+    const link = btn.dataset.link;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = link;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    btn.textContent = "Copied ✓";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+  });
 
   render();
 })();

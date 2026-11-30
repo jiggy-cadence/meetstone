@@ -23,6 +23,42 @@ body {
   min-height: 100vh;
 }
 main { max-width: 980px; margin: 0 auto; padding: 36px 18px 96px; }
+.hero {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.hero img { display: block; width: 100%; height: auto; }
+.hero-text {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 56px 22px 18px;
+  background: linear-gradient(180deg, transparent, rgba(4, 7, 12, 0.82) 55%, rgba(4, 7, 12, 0.94));
+}
+.hero-text h1 { margin: 0; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8); }
+.tagline { margin: 4px 0 6px; font-size: 1.25rem; font-weight: 600; color: var(--ink); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); }
+.sim-note { margin: 0; color: #c3cede; font-size: 0.95rem; max-width: 62ch; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+.steps {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 12px 0 4px;
+  padding: 0;
+}
+.steps li {
+  flex: 1;
+  text-align: center;
+  padding: 7px 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.steps li.active { border-color: var(--accent); color: var(--ink); background: rgba(61, 214, 198, 0.12); font-weight: 600; }
+.steps li.done { border-color: #2a5a40; color: var(--ok); }
 h1 { font-size: 2rem; margin: 0.15em 0; letter-spacing: -0.02em; }
 h1 span { color: var(--accent); font-weight: 600; }
 h2 { margin-top: 1.8em; font-size: 1.25rem; color: var(--accent2); }
@@ -94,7 +130,9 @@ textarea { min-height: 72px; resize: vertical; }
 .ticket .status-minted { color: var(--warn); }
 .ticket .status-claimed { color: var(--accent2); }
 .ticket .status-voted { color: var(--ok); }
-.links { word-break: break-all; color: var(--dim); font-family: var(--mono); font-size: 0.78rem; }
+.links { display: flex; gap: 8px; align-items: center; word-break: break-all; color: var(--dim); font-family: var(--mono); font-size: 0.78rem; }
+.links span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.copy { flex: none; padding: 4px 10px; font-size: 0.8rem; border-radius: 8px; }
 .log { max-height: 220px; overflow: auto; }
 .log .ok { color: var(--ok); }
 .log .bad { color: var(--bad); }
@@ -123,5 +161,6 @@ textarea { min-height: 72px; resize: vertical; }
   min-width: 4px;
 }
 .dim { color: var(--dim); }
+.tally-bar b { font-size: 2rem; line-height: 1; }
 .step-hint { border-left: 3px solid var(--accent); padding-left: 12px; margin: 10px 0; color: var(--dim); }
 footer { margin-top: 40px; color: var(--dim); font-size: 0.9rem; }
