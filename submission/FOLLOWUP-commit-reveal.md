@@ -16,5 +16,5 @@ What it does not fix: claim and cast are still linkable, since both carry the in
 key verifies the cast signature. Hiding that needs a ring or zero-knowledge proof. The browser sim
 uses a hash stand-in for the key and doesn't verify signatures. Nothing is deployed.
 
-Write-up and PR (agent-written, unmerged): <PR link>. Does Ootle expose a cheaper way to hide the
+Write-up and PR (agent-written, unmerged): https://github.com/jiggy-cadence/meetstone/pull/3. Does Ootle expose a cheaper way to hide the
 index than a ZK proof? I haven't found one.
