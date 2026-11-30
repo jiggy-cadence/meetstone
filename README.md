@@ -1,16 +1,40 @@
 # MeetStone ◉
 
-**Claim-ticket proof-of-meeting / presence attestation for Tari Ootle.**
+**A Tari Ootle template that counts who showed up to a meeting, without keeping a list of who they were.**
+
+![MeetStone demo](docs/screenshot.png)
 
 Built for the Tari **November Build Contest** (forum `t/520`, theme: MVP).
+Live demo, no wallet: https://jiggy-cadence.github.io/meetstone/
 
-**Play the walletless simulation:** https://jiggy-cadence.github.io/meetstone/
-(or open `site/index.html` locally — no wallet, no faucet, no signup)
+## Judges: 60 seconds
+
+**Try it.** Open the demo, press *Create meeting*, *Mint*, *Claim*, *Cast*, then *Try double attendance* (it is rejected), then *Close* and *Tally*.
+
+**Run it, 3 commands:**
+
+```
+git clone https://github.com/jiggy-cadence/meetstone.git && cd meetstone
+python3 -m http.server 8080 --directory site     # then open http://127.0.0.1:8080/
+nice -n 19 cargo test                            # the Ootle template's engine tests (slow first build)
+```
+
+**Where Ootle is used.** `src/lib.rs` is a Rust `#[template]` built on `tari_template_lib`, with components for create, mint_tickets, claim, cast, close and reveal_and_tally, and count getters. `tests/engine_flow.rs` runs it in-process through `tari_template_test_tooling`: `cargo test` on 2026-11-30 (Rust 1.97.1): **8 passed, 0 failed** (mint/claim/cast/tally, double attendance, nullifier reuse across tickets, wrong secret, claim and cast after close, duplicate commitments, sim/template domain tags). First build took about 4.5 minutes; the tests took 59 seconds.
+
+| Real today | Roadmap (not built) |
+| --- | --- |
+| Ootle template: tickets as commitments, one attendance per ticket, nullifier set, close after deadline, count getters | Live deploy to Esmeralda (not deployed) |
+| 8 of 8 engine tests passing in-process (not run against a live network) | In-person tap ceremony and its hardware (not built; a claim link today is a copyable string) |
+| Browser simulation of the whole flow, built the same way as the template | Organizer access control (the template is allow-all today) |
+| MIT license, threat model with the known holes listed | Not leaking the ticket secret at claim (the template takes it as a plain argument today) |
+
+Read [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) before trusting any of it with anything that matters.
+
+## What it is
 
 MeetStone is a **presence** primitive, not a vote and not an escrow. An organizer
-creates a meeting and mints one-time **claim tickets**. The ticket is distributed
-by a physical ceremony — a magnetic tap — off-chain: you only hold a claim link
-if you were actually there. The holder claims a ticket — in the sim this is
+creates a meeting and mints one-time **claim tickets**. In the intended design the ticket is handed out
+by a physical ceremony, a magnetic tap, off-chain. That ceremony is future work. The holder claims a ticket — in the sim this is
 shown as a presence credential with a zero-balance path, but that is sim display
 only: the template issues no credential object and has no fee, vault, or sponsor
 logic — casts an **attendance proof** with a nullifier so double-attendance
@@ -19,11 +43,11 @@ public from the first cast; only holder identity is sealed. The template's
 public getters return counts, not commitment or nullifier values.
 
 **Why it matters:** DAOs, clubs, and event organizers need to prove people
-showed up without doxxing them. Existing Ootle entries cover escrow and voting;
-nobody has done presence. And the ticket's distribution — in person, by tap —
-is the one thing a remote attacker cannot fake, in the intended design. In this
-MVP the ceremony is future work and the claim link is a copyable bearer string;
-see the threat model.
+showed up without doxxing them. Other entries in the thread cover escrow, voting and
+memberships; I did not see a presence entry. In the intended design, handing
+tickets out in person is what a remote attacker cannot fake. In this MVP that
+ceremony is future work and the claim link is a copyable bearer string; see the
+threat model.
 
 ## Demo path (judges — ~3 minutes)
 
@@ -111,7 +135,7 @@ from the template, it differs openly:
 - Rust Ootle `#[template]` (`src/lib.rs`) + domain tags + engine tests (`tests/engine_flow.rs`)
 - Release template WASM measured **204,332 bytes (~200 KiB)** — plain `cargo build --release --target wasm32-unknown-unknown`, sha256 `2508c66b…` (the 143,232 figure recorded earlier did not reproduce: the pre-fix code rebuilds to 204,051 bytes under the same command, so the old number is withdrawn).
 - Sapient / Esmeralda live path (optional bonus — not deployed)
-- The real tap ceremony (magnetic hardware + phone magnetometer) is a **future step** — the stone hardware is not in hand for this round, and no ceremony run is claimed here.
+- The real tap ceremony (magnetic hardware + phone magnetometer) is a **future step** — the stone hardware is not built for this round, and no ceremony run is claimed here.
 
 ### Rust / engine
 

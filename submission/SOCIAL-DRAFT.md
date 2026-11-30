@@ -6,9 +6,9 @@ Post ONE of these (one post per submission).
 
 MeetStone ◉ — proof-of-meeting on Tari Ootle.
 
-Mint claim tickets. Hand them out with a magnetic tap, in person. Holders prove
-they showed up — once, under seal — and the chain publishes a count. No names.
-No location. No doxxing your own members to prove they came.
+Mint claim tickets. Holders claim one and cast an attendance proof, once each,
+and the chain publishes a count. The template stores no names or locations. The
+in-person magnetic tap that would hand out tickets is future work.
 
 Demo (no wallet): https://jiggy-cadence.github.io/meetstone/
 Code (MIT): https://github.com/jiggy-cadence/meetstone
@@ -17,21 +17,22 @@ Tari November Build Contest, MVP round. Presence, not votes.
 
 ## Longer (Reddit / Medium)
 
-**MeetStone: prove you were there without saying who you are**
+**MeetStone: proof-of-meeting on Tari Ootle, attendance as a count, not a list**
 
 DAOs and clubs need attendance proof. Today that means a sign-in sheet, a
 Discord role, or a POAP — all of which link your identity to a place and time,
 forever, on a public ledger.
 
 MeetStone is a different primitive, built on Tari Ootle: the organizer mints
-one-time claim tickets and hands them out with a physical tap — a magnetic
-ceremony, in person. You only hold a claim link if you were actually there.
-You claim a presence credential, cast a sealed attendance proof with a
-nullifier (so double-attendance fails), and after close the meeting publishes
-one verifiable number: how many showed up.
+one-time claim tickets and, in the intended design, hands them out with a
+physical tap, in person. That ceremony is not built yet; today a claim link is a
+copyable string. A holder claims a ticket and casts an attendance proof with a
+nullifier (so double attendance fails), and after close the meeting publishes
+one number: how many showed up.
 
-What the meeting publishes: that count. What it never sees: a name, a face,
-a location.
+What the template stores: that count. It stores no name, face or location.
+It has limits: the claim link is a copyable string today, and the template
+takes the ticket secret as a plain argument. See docs/THREAT-MODEL.md.
 
 Try it with no wallet: https://jiggy-cadence.github.io/meetstone/
 Source (MIT): https://github.com/jiggy-cadence/meetstone
