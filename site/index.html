@@ -14,17 +14,33 @@
     <div class="hero-text">
       <h1>MeetStone <span>◉</span></h1>
       <p class="tagline">Proof you were there. One number: how many showed up.</p>
-      <p class="sim-note">Walletless simulation of the Tari Ootle flow — no wallet, no faucet, no node. The magnetic tap ceremony that hands out claim links in person is the future step, not something this page does.</p>
+      <p class="sim-note">This page is a simulation of the Tari Ootle flow: no wallet, no node. The in-person tap ceremony that would hand out claim links is future work; this page does not do it.</p>
     </div>
   </header>
+
+  <section class="intro" aria-label="What MeetStone is">
+    <div>
+      <h2>What it is</h2>
+      <p>A Tari Ootle template that counts who showed up to a meeting without keeping a list of who they were.</p>
+    </div>
+    <div>
+      <h2>Why it matters</h2>
+      <p>Sign-in sheets, Discord roles and POAPs all prove attendance by publishing names or wallets. Some groups can't afford that.</p>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <p>An organizer mints one-time claim tickets. Each ticket can be claimed once and counted once. The public result is a number.</p>
+    </div>
+  </section>
+  <p class="cta"><a class="cta-btn" href="#demo">Try the demo ↓</a><span class="dim">About 30 seconds. Nothing to install, no wallet.</span></p>
 
   <div class="btns">
     <a href="https://github.com/jiggy-cadence/meetstone">Source</a>
     <a href="https://github.com/jiggy-cadence/meetstone/blob/main/docs/THREAT-MODEL.md">Threat model</a>
-    <a href="https://community.tari.com/t/520">Contest t/520</a>
+    <a href="https://community.tari.com/t/520">Contest thread</a>
   </div>
 
-  <h2>Play demo <span class="pill open" id="phasePill">idle</span></h2>
+  <h2 id="demo">Play demo <span class="pill open" id="phasePill">idle</span></h2>
   <ol class="steps" id="steps">
     <li data-step="1">Create</li>
     <li data-step="2">Mint</li>
@@ -37,7 +53,7 @@
 
   <div class="grid2">
     <section class="card" id="setupCard">
-      <h3 style="margin-top:0">Create meeting</h3>
+      <h3>Create meeting</h3>
       <label>Meeting title</label>
       <input id="title" value="TAP night — proof you were there">
       <label>Ticket count (1–64)</label>
@@ -49,11 +65,11 @@
         <button class="ghost" id="btnMint" disabled>Mint claim tickets</button>
         <button class="ghost" id="btnReset">Reset</button>
       </div>
-      <p class="dim">The session key is the tap ceremony's fresh secret for this meeting. In the sim it is generated here; in the real flow the stone + phone derive it during the magnetic tap, in person.</p>
+      <p class="dim">The session key is a fresh secret for this meeting. The sim generates it here. The intended tap ceremony would derive it in person; that is not built.</p>
     </section>
 
     <section class="card">
-      <h3 style="margin-top:0">Attend as a holder</h3>
+      <h3>Attend as a holder</h3>
       <label>Ticket</label>
       <select id="ticketSelect" disabled></select>
       <div class="row">
@@ -70,38 +86,38 @@
   </div>
 
   <section class="card">
-    <h3 style="margin-top:0">Claim tickets</h3>
-    <p class="dim">In the real flow these links are handed out by the tap ceremony, in person — never posted publicly. The sim shows them so judges can play both sides.</p>
+    <h3>Claim tickets</h3>
+    <p class="dim">In the intended flow these links are handed out in person and never posted. The sim shows them so you can play both sides.</p>
     <div id="ticketList" class="dim">No tickets yet.</div>
   </section>
 
   <div class="grid2">
     <section class="card">
-      <h3 style="margin-top:0">Event log</h3>
+      <h3>Event log</h3>
       <div class="log mono" id="logBox"></div>
     </section>
     <section class="card chain">
-      <h3 style="margin-top:0">What the chain sees</h3>
+      <h3>What the chain sees</h3>
       <p class="dim">Public events only. Red = still hidden from observers.</p>
       <div id="chainBox"></div>
     </section>
   </div>
 
   <section class="card" id="tallyCard" hidden>
-    <h3 style="margin-top:0">Attendance</h3>
+    <h3>Attendance</h3>
     <div id="tallyBox"></div>
   </section>
 
   <h2>How it differs</h2>
   <ul class="deltas">
     <li><strong>vs QuietTicket (silent voting):</strong> ballots → <em>attendance proofs</em>; tally-by-choice → <em>one number: how many showed up</em>. Presence, not votes.</li>
-    <li><strong>vs escrow entries:</strong> no money moves. The scarce thing is <em>being there</em> — the ticket only exists if the tap ceremony handed it to you in person.</li>
-    <li><strong>Privacy:</strong> the template's public getters return counts only. The count is public from the first cast; holder identity is what stays sealed. It never learns a name, a face, or a location.</li>
+    <li><strong>vs escrow entries:</strong> no money moves. The scarce thing is <em>being there</em> — in the intended design the ticket is handed out in person. In this MVP a claim link is a copyable string, so that ceremony is future work.</li>
+    <li><strong>Privacy:</strong> the template's public getters return counts only. The count is public from the first cast; holder identity is what stays sealed. The template stores no name, face or location. It has limits, listed in the threat model.</li>
     <li><strong>Judges:</strong> this page alone is the submission demo path — no wallet, no faucet.</li>
   </ul>
 
   <footer>
-    MIT · Jiggy / jiggy-cadence · simulation uses Web Crypto SHA-256; production path is a Tari Ootle template (in this repo). Esmeralda live + the real tap ceremony are future steps, not claimed here.
+    MIT · Jiggy / jiggy-cadence · simulation uses Web Crypto SHA-256; production path is a Tari Ootle template (in this repo). A live Esmeralda deploy and the tap ceremony are future steps, not claimed here.
   </footer>
 </main>
 <script src="sim.js"></script>
