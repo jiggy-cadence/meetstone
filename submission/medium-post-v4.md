@@ -1,4 +1,4 @@
-# MeetStone: proof you were there, without a list of who was there
+# MeetStone: attendance as a count, not a list
 
 *A Tari Ootle template and a browser demo that count attendance without recording names.*
 
@@ -31,7 +31,7 @@ I'd rather you hear this from me than find it in the repo:
 
 - The in-person handout isn't built. The plan is a magnetic tap at the door. That hardware isn't part of this round, so today a claim link is a string that can be forwarded.
 - It isn't anonymous yet. In the template, `claim` takes the ticket secret as a plain argument and logs the ticket index, so a careful observer could link a claim to a cast. Commit-reveal or a holder signature fixes this, and it's first on the list.
-- The organizer is trusted. There are no access controls yet, so anyone could call mint or close. Organizer checks come next.
+- The organizer is trusted. There are no access controls yet, so anyone could call mint or close, or cast for a claimed ticket without its secret. A session-key commitment is stored but never checked. Organizer checks come next.
 - It's not deployed. It runs in the engine tests and the demo, not yet on Esmeralda.
 
 The full list is in [`docs/THREAT-MODEL.md`](https://github.com/jiggy-cadence/meetstone/blob/main/docs/THREAT-MODEL.md).
