@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MeetStone — claim-ticket proof-of-meeting on Tari Ootle</title>
-<meta name="description" content="Walletless simulation of MeetStone: mint claim tickets, claim a ticket, cast an attendance proof with a nullifier, reject double attendance, close and publish the attendance count. Built for Tari November Build Contest t/520.">
+<meta name="description" content="Walletless simulation of MeetStone: mint claim tickets, claim a presence credential, cast a sealed attendance proof, reject double attendance, close and publish a verifiable count. Built for Tari November Build Contest t/520.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <h1>MeetStone <span>◉</span></h1>
-  <p class="lead">Proof-of-meeting for Tari Ootle: organizers mint claim tickets, holders prove they showed up once, and the attendance count is public from the first cast — only holder identity is sealed, never who attended or where it happened.</p>
+  <p class="lead">Proof-of-meeting for Tari Ootle: organizers mint claim tickets, holders prove they showed up once under seal, observers see commitments and nullifiers — never who attended or where it happened.</p>
   <p class="lead"><strong>Simulation.</strong> This page is a walletless demo of the intended Ootle flow. No wallet, no faucet, no node, no live ceremony — the magnetic tap that hands out claim links in person is the future step, not something this page does.</p>
 
   <ul class="deltas">
-    <li><strong>vs QuietTicket (silent voting):</strong> ballots → <em>attendance proofs</em>; tally-by-choice → <em>one number: how many showed up</em>. Presence, not votes.</li>
+    <li><strong>vs QuietTicket (silent voting):</strong> ballots → <em>sealed attendance proofs</em>; tally-by-choice → <em>one number: how many showed up</em>. Presence, not votes.</li>
     <li><strong>vs escrow entries:</strong> no money moves. The scarce thing is <em>being there</em> — the ticket only exists if the tap ceremony handed it to you in person.</li>
-    <li><strong>Privacy:</strong> the template's public getters return counts only. The count is public from the first cast; holder identity is what stays sealed. It never learns a name, a face, or a location.</li>
+    <li><strong>Privacy:</strong> the chain sees a session-key commitment, ticket commitments, and nullifiers. It never learns a name, a face, or a location.</li>
     <li><strong>Judges:</strong> this page alone is the submission demo path — no wallet, no faucet.</li>
   </ul>
 

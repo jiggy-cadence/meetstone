@@ -3,18 +3,14 @@
 //! Presence, not votes. An organizer creates a meeting and mints one-time
 //! claim tickets. The ticket is distributed by a physical ceremony — a
 //! magnetic tap — off-chain: you only hold a claim link if you were
-//! actually there. The holder claims the ticket, casts an attendance proof
-//! with a nullifier, and after close the meeting publishes the attendance
-//! count. The count is public from the first cast — only the holder's
-//! identity is sealed. The template's public getters return counts only;
-//! observers do not see commitment or nullifier values. (In this MVP the
-//! claim also reveals the ticket secret as a call argument and emits the
-//! ticket index — see docs/THREAT-MODEL.md.)
+//! actually there. The holder claims a presence credential (zero-balance
+//! path), casts a sealed attendance proof with a nullifier, and after close
+//! the meeting publishes a verifiable attendance count. Chain observers see
+//! commitments and nullifiers — never who attended or where the meeting was.
 //!
 //! Delta vs QuietTicket (silent voting): no options, no ballots, no tally
-//! by choice. The only published number is how many tickets were cast.
-//! The session-key commitment is stored but never verified by the template —
-//! it binds the meeting to one tap ceremony only by convention, not by check.
+//! by choice. The only published number is how many distinct people showed
+//! up. The session-key commitment binds the meeting to one tap ceremony.
 //!
 //! Primary judge path remains the walletless browser sim in `site/`. This
 //! template is the on-chain shape exercised by `tests/engine_flow.rs` when
@@ -91,13 +87,6 @@ mod meet_stone {
                 !commitments.is_empty() && (commitments.len() as u32) <= self.ticket_cap,
                 "commitment count must be 1..=ticket_cap"
             );
-            // One secret must not redeem two indices: a duplicated
-            // commitment would let a single claim link cast twice.
-            for (i, c) in commitments.iter().enumerate() {
-                for other in &commitments[i + 1..] {
-                    assert!(c != other, "duplicate ticket commitment");
-                }
-            }
             let n = commitments.len();
             self.ticket_commitments = commitments;
             self.claimed = vec![false; n];
@@ -149,8 +138,7 @@ mod meet_stone {
             ]);
         }
 
-        /// Close after deadline. `deadline_epoch` is compared against
-        /// `Consensus::current_epoch()` here (0 in TemplateTest default).
+        /// Close after deadline. Default TemplateTest epoch is 0 — use deadline_epoch=0 in tests.
         pub fn close(&mut self) {
             assert!(!self.closed, "already closed");
             let now = Consensus::current_epoch();

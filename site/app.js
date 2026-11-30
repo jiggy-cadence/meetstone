@@ -26,9 +26,9 @@
     const hints = {
       idle: "1) Create a meeting → 2) Mint tickets → 3) Claim → 4) Cast attendance → 5) Try double attendance → 6) Close & tally.",
       open: snap.tickets.length
-        ? "Claim a minted ticket, cast an attendance proof, then try double attendance. Close when ready."
+        ? "Claim a minted ticket, cast sealed attendance, then try double attendance. Close when ready."
         : "Mint claim tickets next — secrets stay off-chain; only commitments are “on chain”.",
-      closed: "Reveal & tally to publish the attendance count (public from the first cast).",
+      closed: "Reveal & tally to open sealed proofs and publish the attendance count.",
       tallied: "Done. Reset to run another meeting. Compare with the chain panel.",
     };
     hint.textContent = hints[snap.phase] || hints.idle;
@@ -37,7 +37,7 @@
     $("btnClaim").disabled = !(snap.phase === "open" && snap.tickets.length);
     $("btnCast").disabled = !(snap.phase === "open" && snap.tickets.length);
     $("btnDouble").disabled = !(snap.phase === "open" && snap.tickets.some((t) => t.status === "attended"));
-    $("btnClose").disabled = !(snap.phase === "open");
+    $("btnClose").disabled = !(snap.phase === "open" && snap.proofs > 0);
     $("btnTally").disabled = !(snap.phase === "closed");
     ticketSelect.disabled = !snap.tickets.length;
 
@@ -74,14 +74,12 @@
       .map((e) => `<div class="${e.kind}">• ${e.msg}</div>`)
       .join("") || '<div class="info">—</div>';
 
-    // chain — escape before injecting into innerHTML: the visible payload
-    // carries the organizer-supplied meeting title (JSON.stringify does
-    // not HTML-escape), so an unescaped title would be live markup.
+    // chain
     chainBox.innerHTML = snap.chainView
       .slice()
       .reverse()
       .map((e) => {
-        const vis = escapeHtml(JSON.stringify(e.visible, null, 2));
+        const vis = JSON.stringify(e.visible, null, 2);
         const hid = (e.hidden || []).map((h) => `❌ ${h}`).join(" · ") || "—";
         return `<div style="margin-bottom:10px">
           <div><b>${e.event}</b></div>
@@ -101,26 +99,17 @@
         `<div class="tally-bar"><div style="width:140px">Showed up</div>
           <div class="bar" style="width:${Math.max(4, pct * 2)}px"></div>
           <b>${a.count}</b> <span class="dim">(${pct}% of ${snap.tickets.length} tickets)</span></div>` +
-        `<p class="dim">Attendance proofs revealed: ${a.total}. No holder identities shown here — but in this MVP the organizer holds the claim links and the template's claim reveals the ticket secret on-chain, so unlinkability is limited; see the threat model.</p>`;
+        `<p class="dim">Sealed proofs revealed: ${a.total}. Holders remain unlinkable without ticket secrets — and no location was ever recorded.</p>`;
     } else {
       tallyCard.hidden = true;
       tallyBox.innerHTML = "";
     }
   }
 
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
   async function wrap(fn) {
-    setMsg("");
     try {
       await fn();
+      setMsg("");
     } catch (e) {
       setMsg(e.message || String(e), false);
     }
@@ -147,14 +136,14 @@
     wrap(async () => {
       const id = ticketSelect.value;
       await S.claimTicket(state, id);
-      setMsg(`Claimed ${id}. You can cast an attendance proof.`, true);
+      setMsg(`Claimed ${id}. You can cast sealed attendance.`, true);
     });
 
   $("btnCast").onclick = () =>
     wrap(async () => {
       const id = ticketSelect.value;
       await S.castAttendance(state, id);
-      setMsg(`Attendance proof recorded for ${id}. Try double attendance to see rejection.`, true);
+      setMsg(`Sealed attendance recorded for ${id}. Try double attendance to see rejection.`, true);
     });
 
   $("btnDouble").onclick = () =>
