@@ -1,6 +1,6 @@
 # MeetStone announcement draft (Bluesky / Reddit / Medium)
 
-Post ONE of these (one post per submission). Fill in the demo link once Pages is live.
+Post ONE of these (one post per submission).
 
 ## Short (Bluesky)
 
@@ -28,10 +28,10 @@ one-time claim tickets and hands them out with a physical tap — a magnetic
 ceremony, in person. You only hold a claim link if you were actually there.
 You claim a presence credential, cast a sealed attendance proof with a
 nullifier (so double-attendance fails), and after close the meeting publishes
-one verifiable number: how many distinct people showed up.
+one verifiable number: how many showed up.
 
-What the chain sees: a session-key commitment, ticket commitments, nullifiers.
-What it never sees: a name, a face, a location.
+What the meeting publishes: that count. What it never sees: a name, a face,
+a location.
 
 Try it with no wallet: https://jiggy-cadence.github.io/meetstone/
 Source (MIT): https://github.com/jiggy-cadence/meetstone
