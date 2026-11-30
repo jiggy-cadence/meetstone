@@ -11,10 +11,27 @@
 
   const enc = new TextEncoder();
 
-  async function sha256Hex(data) {
+  async function sha256Bytes(data) {
     const buf = typeof data === "string" ? enc.encode(data) : data;
     const dig = await crypto.subtle.digest("SHA-256", buf);
-    return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return new Uint8Array(dig);
+  }
+
+  function hex(bytes) {
+    return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // Concatenate raw byte parts — no separators. This is the layout the
+  // template uses (src/domain.rs): SHA256(tag || meeting_id || secret/seed/key).
+  function concatBytes(...parts) {
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of parts) {
+      out.set(p, o);
+      o += p.length;
+    }
+    return out;
   }
 
   function randomBytes(n) {
@@ -32,24 +49,33 @@
     return hex.slice(0, n) + "…" + hex.slice(-4);
   }
 
-  /** Simple XOR "seal" for demo (key = sessionKey). Not crypto for production.
-   *  The sealed value is always the constant "1" = present. */
-  function sealPresence(sessionKeyHex) {
-    const key = enc.encode(sessionKeyHex.slice(0, 32).padEnd(32, "0"));
-    const payload = enc.encode("1");
-    const out = new Uint8Array(payload.length);
-    for (let i = 0; i < payload.length; i++) out[i] = payload[i] ^ key[i % key.length];
-    return b64url(out);
+  /** Sealed attendance proof, template-compatible shape.
+   *  Raw bytes whose first byte is 1 ("present") — exactly what
+   *  src/lib.rs cast() requires (proof[0] == 1). The remaining bytes
+   *  XOR-mask the marker "present" with the session key, so tally can
+   *  verify the proof was sealed under this meeting's key. The presence
+   *  flag itself is public from the moment of cast — nothing here hides
+   *  the count, only the holder's identity. */
+  function sealPresence(sessionKeyBytes) {
+    const marker = enc.encode("present");
+    const out = new Uint8Array(1 + marker.length);
+    out[0] = 1;
+    for (let i = 0; i < marker.length; i++) {
+      out[1 + i] = marker[i] ^ sessionKeyBytes[i % sessionKeyBytes.length];
+    }
+    return out;
   }
 
-  function unsealPresence(sealedB64, sessionKeyHex) {
-    const pad = sealedB64.replace(/-/g, "+").replace(/_/g, "/");
-    const raw = atob(pad + "===".slice((pad.length + 3) % 4));
-    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-    const key = enc.encode(sessionKeyHex.slice(0, 32).padEnd(32, "0"));
-    const out = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ key[i % key.length];
-    return new TextDecoder().decode(out) === "1";
+  function unsealPresence(sealedBytes, sessionKeyBytes) {
+    if (!sealedBytes || sealedBytes.length < 2 || sealedBytes[0] !== 1) return false;
+    const marker = enc.encode("present");
+    if (sealedBytes.length - 1 !== marker.length) return false;
+    for (let i = 0; i < marker.length; i++) {
+      if ((sealedBytes[1 + i] ^ sessionKeyBytes[i % sessionKeyBytes.length]) !== marker[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   function newEngine() {
@@ -81,24 +107,44 @@
     if (!title || !String(title).trim()) {
       throw new Error("Give the meeting a title.");
     }
-    const n = Math.max(1, Math.min(64, Number(ticketCount) || 5));
+    // Ticket count is validated explicitly — no silent defaults or clamps.
+    // 0 / non-numeric falls back to the 5-ticket default and says so;
+    // above the 64 cap clamps to 64 and says so.
+    const rawCount = Number(ticketCount);
+    let n;
+    let countNote = null;
+    if (!Number.isFinite(rawCount) || rawCount <= 0) {
+      n = 5;
+      countNote = `Ticket count "${ticketCount}" is not a positive number — using the default of 5.`;
+    } else if (rawCount > 64) {
+      n = 64;
+      countNote = `Ticket count ${Math.trunc(rawCount)} exceeds the 64 cap — using 64.`;
+    } else {
+      n = Math.trunc(rawCount);
+    }
     // The session key is the tap ceremony's fresh secret for this meeting.
     // In the sim it is generated here; in the real flow the stone + phone
     // derive it during the magnetic tap, in person.
-    const sessionKey = await sha256Hex(randomBytes(32));
-    const sessionKeyCommit = await sha256Hex(
-      `ms:session:${(await sha256Hex(enc.encode("meeting:" + title + ":" + Date.now()))).slice(0, 16)}:${sessionKey}`
+    // meetingId is derived ONCE (raw 32 bytes) and reused for every
+    // preimage below — the session commitment, ticket commitments, and
+    // nullifiers all hash the same meeting_id bytes the template expects.
+    const ts = Date.now();
+    const meetingIdBytes = await sha256Bytes(enc.encode("meeting:" + title + ":" + ts));
+    const meetingId = hex(meetingIdBytes);
+    const sessionKeyBytes = randomBytes(32);
+    const sessionKeyCommit = hex(
+      await sha256Bytes(concatBytes(enc.encode("ms:session:"), meetingIdBytes, sessionKeyBytes))
     );
-    const meetingId = (await sha256Hex(enc.encode("meeting:" + title + ":" + Date.now()))).slice(0, 16);
 
     state.meeting = {
       meetingId,
+      meetingIdBytes,
       title: String(title).trim(),
       ticketCount: n,
       deadlineLabel: deadlineLabel || "demo-epoch+1",
-      sessionKey,
+      sessionKey: sessionKeyBytes,
       sessionKeyCommit,
-      createdAt: Date.now(),
+      createdAt: ts,
     };
     state.tickets = [];
     state.credentials = {};
@@ -110,6 +156,7 @@
     state.log = [];
 
     log(state, `Meeting ${meetingId} created · cap ${n} tickets · session key committed`, "ok");
+    if (countNote) log(state, countNote, "info");
     pushChain(state, {
       event: "meeting_created",
       visible: {
@@ -132,7 +179,11 @@
     for (let i = 0; i < n; i++) {
       const secretBytes = randomBytes(24);
       const secret = b64url(secretBytes);
-      const commitment = await sha256Hex(`ms:ticket:${state.meeting.meetingId}:${secret}`);
+      // Byte-identical with the template: SHA256("ms:ticket:" || meeting_id || secret),
+      // raw 32-byte meeting id + raw secret bytes, no separators (src/domain.rs).
+      const commitment = hex(
+        await sha256Bytes(concatBytes(enc.encode("ms:ticket:"), state.meeting.meetingIdBytes, secretBytes))
+      );
       const id = `t${i}`;
       // In the real flow this link is handed out by the tap ceremony, in person —
       // never posted publicly. The sim shows it so judges can play both sides.
@@ -141,6 +192,7 @@
         id,
         index: i,
         secret,
+        secretBytes,
         commitment,
         status: "minted",
         claimLink,
@@ -161,18 +213,32 @@
     if (!ticket) throw new Error("Unknown ticket.");
     if (ticket.status !== "minted") throw new Error(`Ticket ${ticketId} already ${ticket.status}.`);
 
-    const nullifierSeed = await sha256Hex(`ms:nfseed:${state.meeting.meetingId}:${ticket.secret}`);
-    const credentialId = (await sha256Hex(`ms:cred:${nullifierSeed}`)).slice(0, 20);
+    // The nullifier seed is derived from the ticket secret (raw bytes).
+    // The nullifier itself is SHA256("ms:nullifier:" || meeting_id || seed),
+    // byte-identical with the template's test-vector construction — the
+    // template takes the nullifier as a precomputed Hash32 and checks only
+    // uniqueness, so the derivation lives client-side in the sim.
+    const nullifierSeedBytes = await sha256Bytes(
+      concatBytes(enc.encode("ms:nfseed:"), state.meeting.meetingIdBytes, ticket.secretBytes)
+    );
+    // Sim-local credential id, derived from the seed. Display only: the
+    // template issues no credential object (see README / threat model).
+    const credentialId = hex(nullifierSeedBytes).slice(0, 20);
     ticket.status = "claimed";
-    state.credentials[ticket.id] = { credentialId, nullifierSeed, claimedAt: Date.now() };
+    state.credentials[ticket.id] = {
+      credentialId,
+      nullifierSeed: nullifierSeedBytes,
+      claimedAt: Date.now(),
+    };
 
-    log(state, `Claimed ${ticketId} → presence credential ${credentialId.slice(0, 8)}… (zero-balance path)`, "ok");
+    log(state, `Claimed ${ticketId} → presence credential ${credentialId.slice(0, 8)}… (sim display — no credential object on-chain)`, "ok");
     pushChain(state, {
       event: "ticket_claimed",
       visible: {
         ticketCommitment: short(ticket.commitment, 12),
         credentialCommitment: short(credentialId, 10),
-        feePath: "sponsor-pool / ticket self-pay (sim)",
+        // Sim display only: the template has no fee, vault, or sponsor logic.
+        feePath: "sim display only — no fee logic in template",
       },
       hidden: ["who claimed", "nullifier seed", "link secret"],
     });
@@ -189,7 +255,11 @@
     const cred = state.credentials[ticketId];
     if (!cred) throw new Error("No credential — claim first.");
 
-    const nullifier = await sha256Hex(`ms:nullifier:${state.meeting.meetingId}:${cred.nullifierSeed}`);
+    // Byte-identical with the template's test-vector construction:
+    // SHA256("ms:nullifier:" || meeting_id || seed), raw bytes.
+    const nullifier = hex(
+      await sha256Bytes(concatBytes(enc.encode("ms:nullifier:"), state.meeting.meetingIdBytes, cred.nullifierSeed))
+    );
     if (state.nullifiers.has(nullifier)) {
       const err = new Error("REJECTED: nullifier already spent (double attendance).");
       err.code = "DOUBLE_ATTENDANCE";
@@ -212,9 +282,12 @@
       event: "attendance_cast",
       visible: {
         nullifier: short(nullifier, 12),
-        sealedProof: sealed.slice(0, 18) + "…",
+        // The sealed proof is raw bytes with byte 0 == 1 ("present") — the
+        // presence flag is public from the moment of cast; only the holder's
+        // identity is sealed. The count is therefore public before close.
+        sealedProof: b64url(sealed).slice(0, 18) + "…",
       },
-      hidden: ["plain presence", "holder identity", "ticket secret"],
+      hidden: ["holder identity", "ticket secret"],
     });
     return { nullifier, sealed };
   }
@@ -226,7 +299,9 @@
       throw new Error("Need a ticket that already attended to demo double-attendance rejection.");
     }
     const cred = state.credentials[ticketId];
-    const nullifier = await sha256Hex(`ms:nullifier:${state.meeting.meetingId}:${cred.nullifierSeed}`);
+    const nullifier = hex(
+      await sha256Bytes(concatBytes(enc.encode("ms:nullifier:"), state.meeting.meetingIdBytes, cred.nullifierSeed))
+    );
     if (state.nullifiers.has(nullifier)) {
       const err = new Error("REJECTED: nullifier already spent (double attendance).");
       err.code = "DOUBLE_ATTENDANCE";
@@ -244,6 +319,9 @@
 
   function closeMeeting(state) {
     if (state.phase !== "open") throw new Error("Meeting is not open.");
+    // Known sim limitation: the deadline label is display-only. The template
+    // enforces deadline_epoch at close (lib.rs:145); the sim has no epoch
+    // clock, so it closes immediately. See README "Known sim limitations".
     state.phase = "closed";
     log(state, "Meeting closed — session key unlocked for tally", "ok");
     pushChain(state, {
@@ -254,7 +332,10 @@
   }
 
   function revealAndTally(state) {
-    if (state.phase !== "closed" && state.phase !== "tallied") {
+    if (state.phase === "tallied") {
+      throw new Error("Already tallied.");
+    }
+    if (state.phase !== "closed") {
       throw new Error("Close the meeting before tally.");
     }
     const revealed = [];
@@ -269,7 +350,8 @@
       event: "tally_revealed",
       visible: {
         attendanceCount: revealed.length,
-        ticketCap: state.tickets.length,
+        ticketCap: state.meeting.ticketCount,
+        mintedTickets: state.tickets.length,
         totalProofs: state.proofs.length,
       },
       hidden: ["still no holder identities", "still no location"],

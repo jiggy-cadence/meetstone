@@ -189,6 +189,20 @@ fn cast_after_close_rejected() {
 }
 
 #[test]
+fn duplicate_ticket_commitments_rejected() {
+    let (mut test, component, mid) = setup();
+    let dup = ticket_commit(&mid, b"same-secret");
+
+    let reason = test.execute_expect_failure(
+        test.transaction()
+            .call_method(component, "mint_tickets", args![vec![dup, dup]])
+            .build_and_seal(test.secret_key()),
+        vec![],
+    );
+    assert_reject_reason(reason, "duplicate ticket commitment");
+}
+
+#[test]
 fn domain_tags_match_sim_prefix() {
     assert_eq!(meetstone::domain::TAG_TICKET, b"ms:ticket:");
     assert_eq!(meetstone::domain::TAG_NULLIFIER, b"ms:nullifier:");
