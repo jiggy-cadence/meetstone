@@ -7,9 +7,9 @@
 //! with a nullifier, and after close the meeting publishes the attendance
 //! count. The count is public from the first cast — only the holder's
 //! identity is sealed. The template's public getters return counts only;
-//! observers do not see commitment or nullifier values. (In this MVP the
-//! claim also reveals the ticket secret as a call argument and emits the
-//! ticket index — see docs/THREAT-MODEL.md.)
+//! observers do not see commitment or nullifier values. (Claims reveal the ticket
+//! public key and a signature, never a secret — see docs/COMMIT-REVEAL.md for
+//! the design and the residual leaks.)
 //!
 //! Delta vs QuietTicket (silent voting): no options, no ballots, no tally
 //! by choice. The only published number is how many tickets were cast.
@@ -23,6 +23,8 @@
 pub mod domain;
 
 use tari_template_lib::prelude::*;
+
+custom_signature_domain!(MeetStoneDomain, b"MeetStone.ticket.v1");
 
 #[template]
 mod meet_stone {
@@ -39,6 +41,8 @@ mod meet_stone {
         /// One commitment per minted claim ticket (holder secret stays off-chain).
         ticket_commitments: Vec<Hash32>,
         claimed: Vec<bool>,
+        /// Ticket public key revealed at claim (the private key is never on-chain).
+        ticket_keys: Vec<Option<PublicKey>>,
         attended: Vec<bool>,
         nullifiers: Vec<Hash32>,
         /// Opaque sealed attendance proofs; MVP: byte0 == 1 means "present".
@@ -68,6 +72,7 @@ mod meet_stone {
                 deadline_epoch,
                 ticket_commitments: Vec::new(),
                 claimed: Vec::new(),
+                ticket_keys: Vec::new(),
                 attended: Vec::new(),
                 nullifiers: Vec::new(),
                 sealed_proofs: Vec::new(),
@@ -101,34 +106,44 @@ mod meet_stone {
             let n = commitments.len();
             self.ticket_commitments = commitments;
             self.claimed = vec![false; n];
+            self.ticket_keys = vec![None; n];
             self.attended = vec![false; n];
             emit_event("mint_tickets", metadata![
                 "count" => n.to_string(),
             ]);
         }
 
-        /// Claim ticket `index` by revealing `ticket_secret` whose hash matches the commitment.
-        pub fn claim(&mut self, index: u32, ticket_secret: Vec<u8>) {
+        /// Claim ticket `index`. The holder reveals the ticket *public* key (its hash must match the
+        /// minted commitment) and a Schnorr signature over `claim_message(meeting, index)`. The
+        /// ticket private key never leaves the holder's device.
+        pub fn claim(&mut self, index: u32, ticket_pubkey: PublicKey, signature: SchnorrSignatureBytes) {
             assert!(!self.closed, "meeting closed");
             let i = index as usize;
             assert!(i < self.ticket_commitments.len(), "bad ticket index");
             assert!(!self.claimed[i], "ticket already claimed");
 
             // Domain tag must match `domain::TAG_TICKET` / site/sim.js
-            let got = intrinsics::hash_sha256_parts(&[b"ms:ticket:", self.meeting_id.as_ref(), ticket_secret.as_slice()]);
+            let got = intrinsics::hash_sha256_parts(&[b"ms:ticket:", self.meeting_id.as_ref(), ticket_pubkey.as_bytes()]);
             assert!(
                 got == self.ticket_commitments[i],
-                "ticket secret does not match commitment"
+                "ticket key does not match commitment"
+            );
+            let msg = intrinsics::hash_sha256_parts(&[b"ms:claim:", self.meeting_id.as_ref(), &index.to_le_bytes()]);
+            let sig = Signature::<MeetStoneDomain>::new(signature);
+            assert!(
+                sig.verify_for_component(&ticket_pubkey, msg.as_ref()),
+                "bad claim signature"
             );
             self.claimed[i] = true;
-            emit_event("claim", metadata![
-                "index" => index.to_string(),
-            ]);
+            self.ticket_keys[i] = Some(ticket_pubkey);
+            emit_event("claim", metadata![]);
         }
 
-        /// Cast a sealed attendance proof for a claimed ticket.
+        /// Cast a sealed attendance proof for a claimed ticket. The cast must be signed by the key
+        /// revealed at claim, over `cast_message(meeting, index, nullifier, proof)`, so knowing the
+        /// public claim data is not enough to cast for someone else.
         /// Nullifier must be unique (double-attendance reject).
-        pub fn cast(&mut self, index: u32, nullifier: Hash32, sealed_proof: Vec<u8>) {
+        pub fn cast(&mut self, index: u32, nullifier: Hash32, sealed_proof: Vec<u8>, signature: SchnorrSignatureBytes) {
             assert!(!self.closed, "meeting closed");
             let i = index as usize;
             assert!(i < self.ticket_commitments.len(), "bad ticket index");
@@ -137,6 +152,17 @@ mod meet_stone {
             assert!(!sealed_proof.is_empty(), "empty proof");
             assert!(sealed_proof[0] == 1, "proof must attest presence");
 
+            let key = self.ticket_keys[i].clone().expect("claimed ticket has key");
+            let msg = intrinsics::hash_sha256_parts(&[
+                b"ms:cast:",
+                self.meeting_id.as_ref(),
+                &index.to_le_bytes(),
+                nullifier.as_ref(),
+                sealed_proof.as_slice(),
+            ]);
+            let sig = Signature::<MeetStoneDomain>::new(signature);
+            assert!(sig.verify_for_component(&key, msg.as_ref()), "bad cast signature");
+
             for n in &self.nullifiers {
                 assert!(*n != nullifier, "nullifier already spent (double attendance)");
             }
@@ -144,9 +170,7 @@ mod meet_stone {
             self.nullifiers.push(nullifier);
             self.sealed_proofs.push(sealed_proof);
             self.attended[i] = true;
-            emit_event("cast", metadata![
-                "index" => index.to_string(),
-            ]);
+            emit_event("cast", metadata![]);
         }
 
         /// Close after deadline. `deadline_epoch` is compared against

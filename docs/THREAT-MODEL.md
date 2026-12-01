@@ -33,12 +33,18 @@
   secret. For this MVP the organizer is a trusted host and the component is
   assumed to be created and driven by them; a production version needs an
   organizer badge and caller checks on mint/close/cast.
-- **Ticket secret is revealed on claim.** The template's `claim` takes the
-  secret as a plaintext call argument and emits the ticket index, and `cast`
-  emits the index too — an observer can join commitment index → secret →
-  nullifier from public chain data alone. The sim's "secret stays off-chain"
-  holds only for the demo's display. A future version needs commit–reveal or
-  a holder signature; severity depends on Ootle's transaction-visibility model,
+- **Claim/cast linkability (commit-reveal on branch cadence/commit-reveal).** The branch
+  replaces the plaintext secret with a ticket public key plus a Schnorr signature
+  (domain `MeetStone.ticket.v1`, bound to the component by the engine); see
+  docs/COMMIT-REVEAL.md. The private key never appears in any transaction. Remaining
+  residuals: claim and cast are still linkable via the revealed public key and index; the
+  index is public in the call arguments; the public key is public after claim; a claim
+  front-run is effect-identical (the claim marks the same ticket attended); the organizer
+  holds all ticket keys. Cross-component replay is rejected (test
+  `cross_component_claim_replay_rejected`). On main, `claim` still takes the secret as a
+  plaintext call argument and emits the ticket index, and `cast` emits the index too — an
+  observer can join commitment index → secret → nullifier from public chain data alone.
+  Severity of the remaining linkability depends on Ootle's transaction-visibility model,
   which we have not verified.
 - **Session-key commitment is stored, never verified.** Nothing reads
   `session_key_commit` — not `cast`, not `reveal_and_tally`. The tally does

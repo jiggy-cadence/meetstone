@@ -1676,8 +1676,12 @@ dependencies = [
 name = "meetstone"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "hex",
+ "ootle_byte_type",
  "sha2 0.10.9",
+ "tari_crypto",
+ "tari_ootle_common_types",
  "tari_ootle_transaction",
  "tari_template_lib",
  "tari_template_lib_types",

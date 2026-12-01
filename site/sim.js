@@ -179,10 +179,13 @@
     for (let i = 0; i < n; i++) {
       const secretBytes = randomBytes(24);
       const secret = b64url(secretBytes);
-      // Byte-identical with the template: SHA256("ms:ticket:" || meeting_id || secret),
-      // raw 32-byte meeting id + raw secret bytes, no separators (src/domain.rs).
+      // Template parity: SHA256("ms:ticket:" || meeting_id || ticket_public_key), raw bytes,
+      // no separators (src/domain.rs). The template's key is a Ristretto public key and claim
+      // verifies a Schnorr signature; Web Crypto cannot do that, so the sim's "public key" is
+      // SHA256("ms:tkpub:" || secret) — a stand-in with the same hash layout, no signature maths.
+      const pubKeyBytes = await sha256Bytes(concatBytes(enc.encode("ms:tkpub:"), secretBytes));
       const commitment = hex(
-        await sha256Bytes(concatBytes(enc.encode("ms:ticket:"), state.meeting.meetingIdBytes, secretBytes))
+        await sha256Bytes(concatBytes(enc.encode("ms:ticket:"), state.meeting.meetingIdBytes, pubKeyBytes))
       );
       const id = `t${i}`;
       // In the real flow this link is handed out by the tap ceremony, in person —
@@ -193,6 +196,7 @@
         index: i,
         secret,
         secretBytes,
+        pubKeyBytes,
         commitment,
         status: "minted",
         claimLink,
@@ -224,6 +228,10 @@
     // Sim-local credential id, derived from the seed. Display only: the
     // template issues no credential object (see README / threat model).
     const credentialId = hex(nullifierSeedBytes).slice(0, 20);
+    // Claim reveals the ticket public key + a signature stand-in, never the secret. The sim
+    // checks the commitment the way the template does (hash of the revealed key).
+    const revealed = hex(await sha256Bytes(concatBytes(enc.encode("ms:ticket:"), state.meeting.meetingIdBytes, ticket.pubKeyBytes)));
+    if (revealed !== ticket.commitment) throw new Error("REJECTED: ticket key does not match commitment.");
     ticket.status = "claimed";
     state.credentials[ticket.id] = {
       credentialId,
@@ -240,7 +248,7 @@
         // Sim display only: the template has no fee, vault, or sponsor logic.
         feePath: "sim display only — no fee logic in template",
       },
-      hidden: ["who claimed", "nullifier seed", "link secret"],
+      hidden: ["who claimed", "nullifier seed", "ticket private key"],
     });
     return state.credentials[ticket.id];
   }

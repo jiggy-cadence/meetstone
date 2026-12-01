@@ -118,7 +118,7 @@
         `<div class="tally-bar"><div style="width:140px">Showed up</div>
           <div class="bar" style="width:${Math.max(4, pct * 2)}px"></div>
           <b>${a.count}</b> <span class="dim">(${pct}% of ${snap.tickets.length} tickets)</span></div>` +
-        `<p class="dim">Attendance proofs revealed: ${a.total}. No holder identities shown here — but in this MVP the organizer holds the claim links and the template's claim reveals the ticket secret on-chain, so unlinkability is limited; see the threat model.</p>`;
+        `<p class="dim">Attendance proofs revealed: ${a.total}. No holder identities shown here — but the template's claim and cast both carry the ticket index and the same public key, so an observer can link them; the secret itself is never revealed. See docs/COMMIT-REVEAL.md.</p>`;
     } else {
       tallyCard.hidden = true;
       tallyBox.innerHTML = "";
