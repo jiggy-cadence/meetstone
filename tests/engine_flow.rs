@@ -145,8 +145,10 @@ fn create_mint_claim_cast_tally() {
     assert!(test.call_method::<bool>(component, "is_tallied", args![], vec![]));
 }
 
-/// The claim transaction carries a public key and a signature. The private key bytes appear
-/// nowhere in the instruction arguments.
+/// The claim transaction carries a public key and a signature; the private key bytes appear
+/// nowhere in its serialized form. Searches the raw borsh bytes of the sealed transaction
+/// (a Debug string would not even show the public key, so it cannot detect a leak). A positive
+/// control first proves the search can see an argument that IS in the transaction.
 #[test]
 fn claim_carries_no_secret_in_args() {
     let (mut test, component, mid) = setup();
@@ -156,11 +158,38 @@ fn claim_carries_no_secret_in_args() {
         .transaction()
         .call_method(component, "claim", args![0u32, ts[0].pk.clone(), sig])
         .build_and_seal(test.secret_key());
-    let wire = format!("{:?}", tx).to_lowercase();
-    let sk_hex = hex::encode(tari_crypto::tari_utilities::ByteArray::as_bytes(&ts[0].sk));
-    assert!(!wire.contains(&sk_hex), "ticket private key leaked into transaction");
+    let wire = borsh::to_vec(&tx).expect("transaction serializes");
+    let contains = |needle: &[u8]| wire.windows(needle.len()).any(|w| w == needle);
+    assert!(contains(ts[0].pk.as_bytes()), "control: public key must be visible in serialized tx");
+    let sk_bytes = tari_crypto::tari_utilities::ByteArray::as_bytes(&ts[0].sk).to_vec();
+    assert_eq!(sk_bytes.len(), 32);
+    assert!(!contains(&sk_bytes), "ticket private key leaked into transaction");
     let _: () = test.call_method(component, "claim", args![0u32, ts[0].pk.clone(), claim_sig(&ts[0], component, &mid, 0)], vec![]);
     assert!(test.call_method::<bool>(component, "is_claimed", args![0u32], vec![]));
+}
+
+/// Two components for the same meeting_id: a claim signature made for A must not verify on B
+/// (the engine binds signatures to the current component), while a fresh signature for B does.
+#[test]
+fn cross_component_claim_replay_rejected() {
+    let (mut test, a, mid) = setup();
+    let b: ComponentAddress = test.call_function(
+        "MeetStone",
+        "create",
+        args![mid, "second component, same meeting".to_string(), session_commit(&mid, b"demo-session-key"), 5u32, 0u64],
+        vec![],
+    );
+    assert_ne!(a, b);
+    let ts = mint(&mut test, a, &mid, &[80]);
+    let _ = mint(&mut test, b, &mid, &[80]);
+    let sig_for_a = claim_sig(&ts[0], a, &mid, 0);
+    expect_fail(&mut test, b, "claim", args![0u32, ts[0].pk.clone(), sig_for_a.clone()], "bad claim signature");
+    assert!(!test.call_method::<bool>(b, "is_claimed", args![0u32], vec![]));
+    // The signature is still good where it was made.
+    let _: () = test.call_method(a, "claim", args![0u32, ts[0].pk.clone(), sig_for_a], vec![]);
+    // A fresh signature bound to B verifies on B.
+    let _: () = test.call_method(b, "claim", args![0u32, ts[0].pk.clone(), claim_sig(&ts[0], b, &mid, 0)], vec![]);
+    assert!(test.call_method::<bool>(b, "is_claimed", args![0u32], vec![]));
 }
 
 #[test]
