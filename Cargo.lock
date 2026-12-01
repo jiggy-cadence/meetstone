@@ -1676,6 +1676,7 @@ dependencies = [
 name = "meetstone"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "hex",
  "ootle_byte_type",
  "sha2 0.10.9",
